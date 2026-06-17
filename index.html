@@ -1,0 +1,1810 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conversor a Markdown</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/turndown/7.1.2/turndown.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" id="hljs-theme-dark" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" id="hljs-theme-light" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" disabled>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161922; --panel-2:#1c2030; --border:#262b3a;
+    --text:#e7e9ee; --muted:#8a92a6; --accent:#6ea8fe; --accent-2:#4c8dff;
+    --ok:#22c55e; --warn:#f59e0b; --err:#ef4444;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f6f7fb; --panel:#ffffff; --panel-2:#f1f3f9; --border:#e3e7f0;
+      --text:#1a1f2c; --muted:#5b6478; --accent:#2563eb; --accent-2:#1d4ed8;
+      --shadow:0 10px 30px rgba(20,30,60,.08);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial,sans-serif;
+    background:linear-gradient(180deg,var(--bg),var(--panel-2));
+    color:var(--text); line-height:1.5;
+  }
+  .app{
+    max-width:1200px; margin:0 auto; padding:24px;
+    display:grid; gap:20px;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
+  }
+  .brand{display:flex; align-items:center; gap:12px}
+  .logo{
+    width:40px; height:40px; border-radius:10px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:grid; place-items:center; color:#fff; font-weight:700;
+    box-shadow:var(--shadow);
+  }
+  h1{font-size:1.25rem; margin:0}
+  .sub{color:var(--muted); font-size:.9rem; margin:0}
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  button, .btn{
+    appearance:none; border:1px solid var(--border); background:var(--panel);
+    color:var(--text); padding:9px 14px; border-radius:10px; cursor:pointer;
+    font-size:.9rem; transition:transform .05s, background .15s, border-color .15s;
+  }
+  button:hover, .btn:hover{background:var(--panel-2)}
+  button:active{transform:translateY(1px)}
+  button.primary{
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    border-color:transparent; color:#fff; font-weight:600;
+  }
+  button.primary:hover{filter:brightness(1.05)}
+  button.ghost{background:transparent}
+  button.danger{color:var(--err); border-color:rgba(239,68,68,.4)}
+  button:disabled{opacity:.5; cursor:not-allowed}
+
+  .drop{
+    border:2px dashed var(--border); border-radius:var(--radius);
+    background:var(--panel); padding:36px; text-align:center;
+    transition:border-color .15s, background .15s;
+  }
+  .drop.dragging{border-color:var(--accent); background:var(--panel-2)}
+  .drop p{margin:6px 0; color:var(--muted)}
+  .drop .big{font-size:1.05rem; color:var(--text); margin-bottom:8px}
+  .drop input[type=file]{display:none}
+
+  .options{
+    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+    padding:12px 16px; display:flex; flex-wrap:wrap; gap:16px; align-items:center;
+    box-shadow:var(--shadow);
+  }
+  .options label{display:flex; align-items:center; gap:6px; font-size:.88rem; color:var(--text); cursor:pointer}
+  .options input[type=checkbox]{accent-color:var(--accent)}
+  .options select, .options input[type=number]{
+    background:var(--panel-2); color:var(--text); border:1px solid var(--border);
+    border-radius:8px; padding:4px 8px; font-size:.85rem; cursor:pointer;
+  }
+  .options input[type=number]{width:64px; cursor:text}
+  .options .group{display:flex; align-items:center; gap:6px; position:relative}
+  .options .sep{width:1px; height:22px; background:var(--border)}
+  .opt-hint{color:var(--muted); font-size:.75rem; margin-left:auto}
+
+  .lang-btn{
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:4px 10px 4px 8px; border-radius:8px; font-size:.85rem; cursor:pointer;
+    display:flex; align-items:center; gap:6px;
+  }
+  .lang-btn::after{content:'▾'; opacity:.7; font-size:.75em}
+  .lang-menu{
+    position:absolute; top:calc(100% + 6px); left:0; z-index:50;
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    box-shadow:var(--shadow); padding:8px; min-width:200px;
+    display:none; flex-direction:column; gap:2px;
+  }
+  .lang-menu.open{display:flex}
+  .lang-menu label{
+    display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:6px;
+    font-size:.85rem; cursor:pointer;
+  }
+  .lang-menu label:hover{background:var(--panel-2)}
+  .lang-menu .menu-foot{
+    display:flex; justify-content:space-between; gap:6px; margin-top:6px;
+    padding-top:6px; border-top:1px solid var(--border);
+  }
+  .lang-menu .menu-foot button{padding:4px 8px; font-size:.78rem}
+
+  .grid{
+    display:grid; gap:20px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 980px){
+    .grid{grid-template-columns: 320px 1fr}
+  }
+
+  .card{
+    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+    box-shadow:var(--shadow);
+  }
+  .card h2{
+    font-size:.9rem; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--muted); margin:0; padding:14px 16px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; gap:8px;
+  }
+  .card .body{padding:14px 16px}
+
+  .history-search{
+    width:100%; box-sizing:border-box; background:var(--panel-2); color:var(--text);
+    border:1px solid var(--border); border-radius:8px; padding:6px 10px;
+    font-size:.85rem; outline:none;
+  }
+  .history-search:focus{border-color:var(--accent)}
+  .history{max-height:520px; overflow:auto}
+  .item{
+    padding:10px 12px; border:1px solid var(--border); border-radius:10px;
+    margin-bottom:8px; cursor:pointer; background:var(--panel-2);
+    display:flex; justify-content:space-between; align-items:center; gap:10px;
+  }
+  .item:hover{border-color:var(--accent)}
+  .item .name{font-weight:600; font-size:.9rem; word-break:break-all}
+  .item .meta{font-size:.75rem; color:var(--muted)}
+  .item .del{
+    border:none; background:transparent; color:var(--muted);
+    padding:4px 6px; border-radius:6px;
+  }
+  .item .del:hover{background:rgba(239,68,68,.12); color:var(--err)}
+  .empty{color:var(--muted); font-size:.85rem; text-align:center; padding:14px}
+
+  .tabs{display:flex; gap:4px; padding:8px 8px 0; border-bottom:1px solid var(--border)}
+  .tab{
+    border:none; background:transparent; color:var(--muted);
+    padding:8px 12px; border-radius:8px 8px 0 0; cursor:pointer; font-size:.9rem;
+  }
+  .tab.active{background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-bottom-color:var(--panel-2)}
+
+  textarea.editor{
+    width:100%; min-height:420px; resize:vertical; border:none; outline:none;
+    background:var(--panel-2); color:var(--text); padding:14px 16px;
+    font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.9rem; line-height:1.55;
+    border-radius:0 0 var(--radius) var(--radius);
+  }
+  .preview{
+    padding:18px 22px; min-height:420px; max-height:70vh; overflow:auto;
+    background:var(--panel-2); border-radius:0 0 var(--radius) var(--radius);
+  }
+  .preview h1,.preview h2,.preview h3{margin-top:1.2em}
+  .preview pre{
+    background:rgba(0,0,0,.25); padding:0; border-radius:8px; overflow:auto;
+  }
+  .preview pre code{
+    display:block; padding:12px 14px; background:transparent; font-size:.88em;
+  }
+  .preview code{
+    background:rgba(0,0,0,.18); padding:1px 5px; border-radius:4px; font-size:.9em;
+  }
+  .preview table{border-collapse:collapse; margin:1em 0}
+  .preview th, .preview td{border:1px solid var(--border); padding:6px 10px}
+  .preview blockquote{border-left:3px solid var(--accent); padding-left:12px; color:var(--muted); margin:1em 0}
+  .preview img{max-width:100%; height:auto; border-radius:8px}
+  .preview a{color:var(--accent)}
+
+  .status{
+    display:flex; align-items:center; gap:8px; padding:10px 16px;
+    border-top:1px solid var(--border); color:var(--muted); font-size:.85rem;
+    flex-wrap:wrap;
+  }
+  .dot{width:8px; height:8px; border-radius:50%; background:var(--muted)}
+  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.err{background:var(--err)}
+
+  .progress{
+    height:4px; background:var(--border); border-radius:2px; overflow:hidden;
+    flex:1; min-width:120px; display:none;
+  }
+  .progress.show{display:block}
+  .progress > div{
+    height:100%; background:linear-gradient(90deg,var(--accent),var(--accent-2));
+    width:0%; transition:width .25s;
+  }
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:var(--panel); border:1px solid var(--border); color:var(--text);
+    padding:10px 14px; border-radius:10px; box-shadow:var(--shadow);
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+    font-size:.9rem;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(-4px)}
+
+  footer{color:var(--muted); font-size:.8rem; text-align:center; padding:12px 0}
+  kbd{
+    background:var(--panel-2); border:1px solid var(--border); border-bottom-width:2px;
+    border-radius:6px; padding:1px 6px; font-size:.8em; font-family:ui-monospace,monospace;
+  }
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .formats{
+    display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;
+  }
+  .chip{
+    background:var(--panel-2); border:1px solid var(--border); color:var(--muted);
+    border-radius:999px; padding:3px 10px; font-size:.75rem;
+  }
+
+  /* Cola de archivos */
+  .queue-head{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .queue-head h2{flex:0 0 auto; border:none; padding:0}
+  .queue-head .count{
+    background:var(--panel-2); border:1px solid var(--border); color:var(--muted);
+    border-radius:999px; padding:2px 10px; font-size:.75rem;
+  }
+  .queue-head .actions{margin-left:auto; display:flex; gap:6px; flex-wrap:wrap}
+  .queue-head .actions button{padding:6px 10px; font-size:.82rem}
+  .queue-list{display:grid; gap:8px}
+  .qi{
+    display:grid; grid-template-columns:18px 24px 1fr auto; gap:10px; align-items:center;
+    padding:10px 12px; background:var(--panel-2); border:1px solid var(--border);
+    border-radius:10px; cursor:pointer; transition:border-color .15s, background .15s, opacity .15s;
+    position:relative;
+  }
+  .qi:hover{border-color:var(--accent)}
+  .qi .handle{
+    color:var(--muted); font-size:1rem; line-height:1; cursor:grab;
+    user-select:none; text-align:center;
+  }
+  .qi .handle:active{cursor:grabbing}
+  .qi.dragging{opacity:.45}
+  .qi.drop-before{box-shadow:inset 0 3px 0 0 var(--accent)}
+  .qi.drop-after{box-shadow:inset 0 -3px 0 0 var(--accent)}
+  .qi.selected{border-color:var(--accent); background:linear-gradient(0deg, rgba(110,168,254,.06), rgba(110,168,254,.06)), var(--panel-2)}
+  .qi .ico{
+    width:22px; height:22px; border-radius:50%; display:grid; place-items:center;
+    font-size:.78rem; font-weight:700; color:#fff; background:var(--muted);
+  }
+  .qi.ok    .ico{background:var(--ok)}
+  .qi.err   .ico{background:var(--err)}
+  .qi.work  .ico{background:var(--warn); animation:pulse 1s ease-in-out infinite alternate}
+  .qi.pend  .ico{background:var(--muted)}
+  @keyframes pulse{from{opacity:.55}to{opacity:1}}
+  .qi .name{font-weight:600; font-size:.9rem; word-break:break-all; line-height:1.25}
+  .qi .meta{font-size:.75rem; color:var(--muted); margin-top:2px; display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+  .qi .meta.err{color:var(--err)}
+  .qi .badge{
+    display:inline-block; background:var(--panel); border:1px solid var(--border);
+    color:var(--muted); border-radius:999px; padding:0 8px; font-size:.7rem; line-height:1.5;
+  }
+  .qi.ok .badge.method{background:rgba(34,197,94,.08); border-color:rgba(34,197,94,.35); color:var(--ok)}
+  .qi .badge.warn{background:rgba(245,158,11,.08); border-color:rgba(245,158,11,.35); color:var(--warn)}
+  .qi .row-actions{display:flex; gap:4px}
+  .qi .row-actions button{
+    border:1px solid var(--border); background:var(--panel); color:var(--text);
+    padding:6px 8px; border-radius:8px; font-size:.78rem;
+  }
+  .qi .row-actions button:hover{background:var(--panel-2)}
+  .qi .row-actions .del{color:var(--muted)}
+  .qi .row-actions .del:hover{color:var(--err); border-color:rgba(239,68,68,.4)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">M↓</div>
+      <div>
+        <h1>Conversor a Markdown</h1>
+        <p class="sub">Sube cualquier archivo y obtén su contenido en formato <code>.md</code></p>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="btn-copy" title="Copiar al portapapeles">Copiar</button>
+      <button id="btn-download" class="primary" title="Descargar .md">Descargar</button>
+      <button id="btn-clear" class="ghost" title="Vaciar editor">Limpiar</button>
+    </div>
+  </header>
+
+  <section class="drop" id="drop">
+    <p class="big"><strong>Arrastra hasta 20 archivos aquí</strong> o haz clic para seleccionar</p>
+    <p>Cada archivo se convierte por separado. También puedes pegar texto, HTML o una imagen con <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
+    <input type="file" id="file-input" multiple>
+    <div class="formats">
+      <span class="chip">.txt</span><span class="chip">.md</span><span class="chip">.html</span>
+      <span class="chip">.docx</span><span class="chip">.pdf</span><span class="chip">.csv</span>
+      <span class="chip">.tsv</span><span class="chip">.json</span><span class="chip">.xml</span>
+      <span class="chip">.xlsx</span><span class="chip">imágenes + OCR</span><span class="chip">código</span>
+    </div>
+  </section>
+
+  <section class="card" id="queue-section" style="display:none">
+    <div class="status queue-head" style="border:none; padding:14px 16px">
+      <h2 style="font-size:.9rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0">Archivos convertidos</h2>
+      <span class="count" id="queue-count">0 / 20</span>
+      <div class="actions">
+        <select id="opt-sort" title="Orden de la cola" style="background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 8px; font-size:.82rem">
+          <option value="original">Orden de subida</option>
+          <option value="name">Nombre</option>
+          <option value="size">Tamaño</option>
+          <option value="status">Estado</option>
+        </select>
+        <button id="btn-retry-errors" title="Reintentar todos los archivos con error">Reintentar errores</button>
+        <button id="btn-download-zip" class="primary" title="Descargar todos los .md en un .zip">Descargar todos (.zip)</button>
+        <button id="btn-download-merged" title="Concatenar todo en un único .md">Descargar fusionado (.md)</button>
+        <button id="btn-download-all-md" title="Descargar cada .md por separado">Descargar uno por uno</button>
+        <button id="btn-free-ocr" class="ghost" title="Libera la memoria de los workers de OCR">Liberar OCR</button>
+        <button id="btn-clear-queue" class="ghost danger">Vaciar cola</button>
+      </div>
+    </div>
+    <div class="body queue-list" id="queue-list" style="padding-top:0"></div>
+    <div class="status" id="queue-footer" style="color:var(--muted); font-size:.8rem"></div>
+  </section>
+
+  <section class="options">
+    <div class="group">
+      <input type="checkbox" id="opt-ocr-pdf">
+      <label for="opt-ocr-pdf" title="Forzar OCR aunque el PDF tenga capa de texto">OCR forzado en PDF</label>
+    </div>
+    <div class="group">
+      <input type="checkbox" id="opt-ocr-img">
+      <label for="opt-ocr-img" title="Extraer texto de las imágenes en vez de incrustarlas">OCR en imágenes</label>
+    </div>
+    <div class="sep"></div>
+    <div class="group">
+      <span style="color:var(--muted)">Idioma OCR:</span>
+      <button type="button" class="lang-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false">
+        <span id="lang-btn-label">Español + Inglés</span>
+      </button>
+      <div class="lang-menu" id="lang-menu" role="menu">
+        <label><input type="checkbox" value="spa" checked> Español</label>
+        <label><input type="checkbox" value="eng" checked> Inglés</label>
+        <label><input type="checkbox" value="cat"> Catalán</label>
+        <label><input type="checkbox" value="fra"> Francés</label>
+        <label><input type="checkbox" value="deu"> Alemán</label>
+        <label><input type="checkbox" value="ita"> Italiano</label>
+        <label><input type="checkbox" value="por"> Portugués</label>
+        <label><input type="checkbox" value="nld"> Neerlandés</label>
+        <label><input type="checkbox" value="rus"> Ruso</label>
+        <label><input type="checkbox" value="chi_sim"> Chino (simplificado)</label>
+        <label><input type="checkbox" value="jpn"> Japonés</label>
+        <label><input type="checkbox" value="ara"> Árabe</label>
+        <div class="menu-foot">
+          <button type="button" id="lang-clear" class="ghost">Limpiar</button>
+          <button type="button" id="lang-done" class="primary">Aplicar</button>
+        </div>
+      </div>
+    </div>
+    <div class="sep"></div>
+    <div class="group" title="Número de páginas que se procesan en paralelo en PDFs largos">
+      <span style="color:var(--muted)">Workers OCR:</span>
+      <input type="number" id="opt-workers" min="1" max="8" step="1" value="2">
+    </div>
+    <div class="sep"></div>
+    <div class="group" title="Qué hacer cuando falla la conversión especializada (docx, pdf, xlsx…)">
+      <span style="color:var(--muted)">Modo de error:</span>
+      <select id="opt-error-mode">
+        <option value="fallback" selected>Con fallback a texto plano</option>
+        <option value="strict">Estricto (sin fallback)</option>
+        <option value="text">Solo texto plano</option>
+      </select>
+    </div>
+    <span class="opt-hint">La primera vez descarga ~10-20&nbsp;MB por idioma</span>
+  </section>
+
+  <div class="grid">
+    <aside class="card">
+      <h2>Historial</h2>
+      <div class="body">
+        <input type="search" class="history-search" id="history-search" placeholder="Buscar en historial…">
+      </div>
+      <div class="body history" id="history" style="padding-top:0">
+        <div class="empty">Aún no has convertido nada.</div>
+      </div>
+      <div class="status">
+        <button id="btn-history-clear" class="danger ghost" style="margin-left:auto">Borrar historial</button>
+      </div>
+    </aside>
+
+    <main class="card">
+      <div class="tabs">
+        <button class="tab active" data-tab="edit">Markdown</button>
+        <button class="tab" data-tab="preview">Vista previa</button>
+      </div>
+      <div id="tab-edit">
+        <textarea id="editor" class="editor" placeholder="El Markdown convertido aparecerá aquí. También puedes escribir o pegar contenido directamente."></textarea>
+      </div>
+      <div id="tab-preview" class="preview" style="display:none"></div>
+      <div class="status">
+        <span class="dot ok" id="status-dot"></span>
+        <span id="status-text">Listo</span>
+        <div class="progress" id="progress"><div></div></div>
+        <span style="margin-left:auto" id="counter">0 caracteres · 0 palabras</span>
+      </div>
+    </main>
+  </div>
+
+  <footer>
+    Funciona 100% en tu navegador. Tus archivos no se suben a ningún servidor.
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ---------- Configuración de librerías externas ----------
+  if (window['pdfjsLib']) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
+  // Alternar tema de highlight.js según preferencia del sistema
+  function applyHljsTheme(){
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.getElementById('hljs-theme-dark').disabled = !dark;
+    document.getElementById('hljs-theme-light').disabled = dark;
+  }
+  applyHljsTheme();
+  try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyHljsTheme); }
+  catch(_){ /* navegadores antiguos */ }
+
+  const turndown = window.TurndownService ? new TurndownService({
+    headingStyle:'atx', bulletListMarker:'-', codeBlockStyle:'fenced',
+    emDelimiter:'*', strongDelimiter:'**', linkStyle:'inlined'
+  }) : null;
+  if (turndown && window.TurndownService) {
+    turndown.addRule('table', {
+      filter: 'table',
+      replacement: function(content, node){
+        const rows = Array.from(node.querySelectorAll('tr'));
+        if (!rows.length) return '';
+        const toCells = tr => Array.from(tr.querySelectorAll('th,td'))
+          .map(c => (c.textContent || '').replace(/\s+/g,' ').trim());
+        const header = toCells(rows[0]);
+        const body = rows.slice(1).map(toCells);
+        if (!header.length) return '';
+        const lines = [
+          '| ' + header.join(' | ') + ' |',
+          '| ' + header.map(()=> '---').join(' | ') + ' |',
+          ...body.map(r => '| ' + r.join(' | ') + ' |')
+        ];
+        return '\n\n' + lines.join('\n') + '\n\n';
+      }
+    });
+  }
+
+  // ---------- Estado y referencias ----------
+  const $ = sel => document.querySelector(sel);
+  const editor = $('#editor');
+  const previewEl = $('#tab-preview');
+  const drop = $('#drop');
+  const fileInput = $('#file-input');
+  const statusDot = $('#status-dot');
+  const statusText = $('#status-text');
+  const counter = $('#counter');
+  const historyEl = $('#history');
+  const historySearch = $('#history-search');
+  const toast = $('#toast');
+  const progressEl = $('#progress');
+  const progressBar = progressEl.querySelector('div');
+  const optOcrPdf = $('#opt-ocr-pdf');
+  const optOcrImg = $('#opt-ocr-img');
+  const optWorkers = $('#opt-workers');
+  const optErrorMode = $('#opt-error-mode');
+  const langBtn = $('#lang-btn');
+  const langBtnLabel = $('#lang-btn-label');
+  const langMenu = $('#lang-menu');
+  const langBoxes = () => Array.from(langMenu.querySelectorAll('input[type=checkbox]'));
+
+  const LANG_NAMES = {
+    spa:'Español', eng:'Inglés', cat:'Catalán', fra:'Francés', deu:'Alemán',
+    ita:'Italiano', por:'Portugués', nld:'Neerlandés', rus:'Ruso',
+    chi_sim:'Chino', jpn:'Japonés', ara:'Árabe'
+  };
+  function getLangCode(){
+    const codes = langBoxes().filter(b => b.checked).map(b => b.value);
+    return codes.length ? codes.join('+') : 'eng';
+  }
+  function getLangLabel(){
+    const codes = langBoxes().filter(b => b.checked).map(b => b.value);
+    if (!codes.length) return 'Ninguno (usará inglés)';
+    if (codes.length <= 2) return codes.map(c => LANG_NAMES[c] || c).join(' + ');
+    return `${codes.length} idiomas`;
+  }
+  function refreshLangLabel(){ langBtnLabel.textContent = getLangLabel(); }
+
+  const HISTORY_KEY = 'md-converter-history-v1';
+  const DRAFT_KEY = 'md-converter-draft-v1';
+  const PREFS_KEY = 'md-converter-prefs-v1';
+  const MAX_HISTORY = 20;
+  const MAX_HISTORY_CHARS = 200000;
+  const MAX_QUEUE = 20;
+
+  // Cola de conversiones independientes
+  // {id, name, baseName, content, status:'pend'|'work'|'ok'|'err', error}
+  const queue = [];
+  let selectedId = null;
+  let queueSeq = 1;
+  const queueSection = $('#queue-section');
+  const queueList = $('#queue-list');
+  const queueCount = $('#queue-count');
+  const queueFooter = $('#queue-footer');
+  const optSort = $('#opt-sort');
+  const btnRetryErrors = $('#btn-retry-errors');
+
+  let history = loadHistory();
+  let historyFilter = '';
+  let ocrWorker = null;          // worker cacheado para tareas pequeñas
+  let ocrWorkerLang = '';
+
+  // Cargar preferencias
+  try {
+    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    if (prefs.ocrPdf) optOcrPdf.checked = true;
+    if (prefs.ocrImg) optOcrImg.checked = true;
+    if (typeof prefs.workers === 'number') optWorkers.value = String(prefs.workers);
+    if (prefs.errorMode) optErrorMode.value = prefs.errorMode;
+    if (Array.isArray(prefs.langs) && prefs.langs.length){
+      langBoxes().forEach(b => b.checked = prefs.langs.includes(b.value));
+    }
+  } catch(_){}
+  refreshLangLabel();
+
+  function savePrefs(){
+    try {
+      const langs = langBoxes().filter(b => b.checked).map(b => b.value);
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        ocrPdf: optOcrPdf.checked,
+        ocrImg: optOcrImg.checked,
+        workers: Math.max(1, Math.min(8, parseInt(optWorkers.value,10) || 2)),
+        errorMode: optErrorMode.value,
+        langs
+      }));
+    } catch(_){}
+  }
+  [optOcrPdf, optOcrImg, optWorkers, optErrorMode].forEach(el => el.addEventListener('change', savePrefs));
+  // Si cambia el número de workers, invalidamos el pool para que se recree con el nuevo tamaño.
+  optWorkers.addEventListener('change', () => freeOcrPool());
+
+  // Selector de idioma (desplegable con checkboxes)
+  function openLangMenu(open){
+    langMenu.classList.toggle('open', open);
+    langBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  langBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    openLangMenu(!langMenu.classList.contains('open'));
+  });
+  langMenu.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => openLangMenu(false));
+  langBoxes().forEach(b => b.addEventListener('change', async () => {
+    refreshLangLabel(); savePrefs();
+    // Cualquier worker cacheado quedó con el idioma anterior; invalidamos los dos.
+    await freeOcrPool();
+    if (ocrWorker){ try { await ocrWorker.terminate(); } catch(_){} ocrWorker = null; ocrWorkerLang = ''; updateOcrMemBtn(); }
+  }));
+  $('#lang-clear').addEventListener('click', () => {
+    langBoxes().forEach(b => b.checked = false); refreshLangLabel(); savePrefs();
+  });
+  $('#lang-done').addEventListener('click', () => openLangMenu(false));
+
+  // ---------- Utilidades ----------
+  function setStatus(msg, kind){
+    statusText.textContent = msg;
+    statusDot.className = 'dot ' + (kind || 'ok');
+  }
+  function setProgress(pct){
+    if (pct == null || pct < 0){
+      progressEl.classList.remove('show');
+      progressBar.style.width = '0%';
+    } else {
+      progressEl.classList.add('show');
+      progressBar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    }
+  }
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(()=> toast.classList.remove('show'), 1800);
+  }
+  function updateCounter(){
+    const t = editor.value || '';
+    const words = (t.trim().match(/\S+/g) || []).length;
+    counter.textContent = `${t.length.toLocaleString('es-ES')} caracteres · ${words.toLocaleString('es-ES')} palabras`;
+  }
+  function safeStorageSet(key, value){
+    try { localStorage.setItem(key, value); return true; }
+    catch(e){ showToast('Almacenamiento local lleno'); return false; }
+  }
+  function getExt(name){
+    const m = /\.([a-z0-9]+)$/i.exec(name || '');
+    return m ? m[1].toLowerCase() : '';
+  }
+  function escapeHtml(s){
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function formatBytes(n){
+    if (!n && n !== 0) return '—';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024*1024) return `${(n/1024).toFixed(1)} KB`;
+    if (n < 1024*1024*1024) return `${(n/(1024*1024)).toFixed(1)} MB`;
+    return `${(n/(1024*1024*1024)).toFixed(2)} GB`;
+  }
+  function wordCount(text){ return (text.match(/\S+/g) || []).length; }
+  function readAsText(file){
+    return new Promise((res, rej)=>{
+      const r = new FileReader();
+      r.onload = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error);
+      r.readAsText(file);
+    });
+  }
+  function readAsArrayBuffer(file){
+    return new Promise((res, rej)=>{
+      const r = new FileReader();
+      r.onload = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error);
+      r.readAsArrayBuffer(file);
+    });
+  }
+  function readAsDataURL(file){
+    return new Promise((res, rej)=>{
+      const r = new FileReader();
+      r.onload = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+
+  // ---------- OCR ----------
+  function desiredWorkerCount(numTasks){
+    const requested = Math.max(1, Math.min(8, parseInt(optWorkers.value,10) || 2));
+    const hw = navigator.hardwareConcurrency || 4;
+    const cap = Math.max(1, Math.min(requested, hw));
+    return Math.max(1, Math.min(cap, numTasks));
+  }
+
+  // Worker único cacheado (para imágenes sueltas y PDFs cortos)
+  async function getOcrWorker(){
+    const lang = getLangCode();
+    if (ocrWorker && ocrWorkerLang === lang) return ocrWorker;
+    if (ocrWorker) { try { await ocrWorker.terminate(); } catch(_){} ocrWorker = null; }
+    if (!window.Tesseract) throw new Error('Motor de OCR no disponible');
+    setStatus(`Cargando datos OCR (${lang})…`, 'warn');
+    setProgress(2);
+    ocrWorker = await Tesseract.createWorker(lang, 1, {
+      logger: m => {
+        if (m.status === 'recognizing text' && typeof m.progress === 'number'){
+          setProgress(2 + m.progress * 98);
+        }
+      }
+    });
+    ocrWorkerLang = lang;
+    updateOcrMemBtn();
+    return ocrWorker;
+  }
+  async function ocrFromCanvas(canvas, label){
+    const worker = await getOcrWorker();
+    setStatus(label || 'Reconociendo texto…', 'warn');
+    const { data } = await worker.recognize(canvas);
+    return (data && data.text ? data.text : '').trim();
+  }
+
+  // Pool persistente de workers para OCR paralelo. Se reutiliza entre archivos
+  // mientras el idioma y el número de workers no cambien. Se libera tras
+  // inactividad o cuando el usuario lo solicita.
+  let ocrPool = null; // { workers, lang, n }
+  let ocrPoolIdleTimer = null;
+  const OCR_POOL_IDLE_MS = 60_000;
+
+  function cancelOcrPoolCleanup(){
+    if (ocrPoolIdleTimer){ clearTimeout(ocrPoolIdleTimer); ocrPoolIdleTimer = null; }
+  }
+  function scheduleOcrPoolCleanup(){
+    cancelOcrPoolCleanup();
+    if (!ocrPool) return;
+    ocrPoolIdleTimer = setTimeout(() => {
+      freeOcrPool().then(()=> setStatus('Memoria OCR liberada por inactividad', 'ok'));
+    }, OCR_POOL_IDLE_MS);
+  }
+  async function freeOcrPool(){
+    cancelOcrPoolCleanup();
+    const pool = ocrPool;
+    ocrPool = null;
+    if (pool){
+      await Promise.all(pool.workers.map(w => w.terminate().catch(()=>{})));
+    }
+    updateOcrMemBtn();
+  }
+  async function getOcrPool(numTasks){
+    cancelOcrPoolCleanup();
+    if (!window.Tesseract) throw new Error('Motor de OCR no disponible');
+    const lang = getLangCode();
+    const n = desiredWorkerCount(numTasks);
+    if (ocrPool && (ocrPool.lang !== lang || ocrPool.n !== n)){
+      await freeOcrPool();
+    }
+    if (!ocrPool){
+      setStatus(`Inicializando ${n} worker(s) OCR (${lang})…`, 'warn');
+      const workers = await Promise.all(
+        Array.from({length: n}, () => Tesseract.createWorker(lang, 1))
+      );
+      ocrPool = { workers, lang, n };
+      updateOcrMemBtn();
+    }
+    return ocrPool;
+  }
+  function updateOcrMemBtn(){
+    const btn = document.getElementById('btn-free-ocr');
+    if (!btn) return;
+    const alive = (ocrPool ? ocrPool.workers.length : 0) + (ocrWorker ? 1 : 0);
+    btn.disabled = alive === 0;
+    btn.textContent = alive ? `Liberar OCR (${alive})` : 'Liberar OCR';
+  }
+
+  async function ocrPdfParallel(pdf, statusPrefix){
+    setProgress(0);
+    const pool = await getOcrPool(pdf.numPages);
+    const n = pool.n;
+
+    const results = new Array(pdf.numPages);
+    let nextPage = 1;
+    let completed = 0;
+
+    async function takePage(){
+      const p = nextPage++;
+      if (p > pdf.numPages) return null;
+      const page = await pdf.getPage(p);
+      const canvas = await renderPdfPageToCanvas(page, 2);
+      return { num: p, canvas };
+    }
+
+    async function runWorker(w){
+      while (true){
+        const task = await takePage();
+        if (!task) return;
+        try {
+          const { data } = await w.recognize(task.canvas);
+          results[task.num - 1] = (data && data.text ? data.text : '').trim();
+        } catch(err){
+          results[task.num - 1] = `> ⚠️ Error OCR en página ${task.num}: ${err.message || err}`;
+        }
+        completed++;
+        setStatus(`${statusPrefix} — ${completed}/${pdf.numPages} (×${n} en paralelo)`, 'warn');
+        setProgress((completed / pdf.numPages) * 100);
+      }
+    }
+
+    await Promise.all(pool.workers.map(runWorker));
+    // Pool queda vivo para los siguientes archivos. La limpieza se programa
+    // cuando termina la tanda completa en handleFiles.
+    return results;
+  }
+
+  // ---------- Conversores ----------
+  const CODE_LANG = {
+    js:'javascript', mjs:'javascript', cjs:'javascript', ts:'typescript', tsx:'typescript',
+    jsx:'jsx', py:'python', rb:'ruby', java:'java', kt:'kotlin', swift:'swift',
+    c:'c', h:'c', cpp:'cpp', cc:'cpp', hpp:'cpp', cs:'csharp', go:'go', rs:'rust',
+    php:'php', sh:'bash', bash:'bash', zsh:'bash', ps1:'powershell',
+    sql:'sql', yml:'yaml', yaml:'yaml', toml:'toml', ini:'ini', env:'bash',
+    css:'css', scss:'scss', less:'less', html:'html', xml:'xml', svg:'xml',
+    md:'markdown', tex:'latex', r:'r', lua:'lua', dart:'dart', vue:'vue'
+  };
+  const TEXT_EXTS = new Set(['txt','md','markdown','log','rtf']);
+  const CODE_EXTS = new Set(Object.keys(CODE_LANG));
+  const IMG_EXTS = new Set(['png','jpg','jpeg','gif','webp','svg','bmp','ico']);
+
+  function csvToMarkdown(text, sep){
+    const rows = [];
+    let row = [], cur = '', inQuotes = false;
+    for (let i=0; i<text.length; i++){
+      const ch = text[i];
+      if (inQuotes){
+        if (ch === '"'){
+          if (text[i+1] === '"'){ cur += '"'; i++; }
+          else inQuotes = false;
+        } else cur += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === sep){ row.push(cur); cur=''; }
+        else if (ch === '\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
+        else if (ch === '\r'){ /* ignora */ }
+        else cur += ch;
+      }
+    }
+    if (cur.length || row.length){ row.push(cur); rows.push(row); }
+    const clean = rows.filter(r => r.some(c => c.trim() !== ''));
+    if (!clean.length) return '';
+    const cols = Math.max(...clean.map(r => r.length));
+    const norm = clean.map(r => {
+      const out = r.slice();
+      while (out.length < cols) out.push('');
+      return out.map(c => String(c).replace(/\|/g,'\\|').replace(/\n/g,' ').trim());
+    });
+    const head = norm[0];
+    const body = norm.slice(1);
+    const lines = [
+      '| ' + head.join(' | ') + ' |',
+      '| ' + head.map(()=> '---').join(' | ') + ' |',
+      ...body.map(r => '| ' + r.join(' | ') + ' |')
+    ];
+    return lines.join('\n');
+  }
+
+  // Renderiza una página PDF a canvas y devuelve el canvas
+  async function renderPdfPageToCanvas(page, scale){
+    const viewport = page.getViewport({scale: scale || 2});
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({canvasContext: ctx, viewport}).promise;
+    return canvas;
+  }
+
+  // Helper: lee el archivo como texto plano y lo envuelve en un bloque de código.
+  // Devuelve null si el contenido tiene demasiados bytes no imprimibles (binario).
+  async function tryReadAsTextBlock(file, note){
+    const name = file.name || 'archivo';
+    const title = `# ${name}\n\n`;
+    const noteText = note ? `> ${note}\n\n` : '';
+    try {
+      const txt = await readAsText(file);
+      if (!txt) return null;
+      const bad = (txt.match(/[\x00-\x08\x0E-\x1F]/g) || []).length;
+      if (bad < txt.length * 0.02) return title + noteText + '```\n' + txt + '\n```\n';
+    } catch(_){}
+    return null;
+  }
+
+  // Wrapper: aplica el modo de error elegido por el usuario.
+  // - 'strict':   solo el conversor especializado; si falla, error.
+  // - 'fallback': intenta el especializado; si falla, lee como texto plano.
+  // - 'text':     ignora la extensión y siempre lee como texto plano.
+  async function convertFile(file, info){
+    info = info || {};
+    const mode = optErrorMode.value || 'fallback';
+    if (mode === 'text'){
+      const result = await tryReadAsTextBlock(file);
+      if (result){ info.method = 'texto-plano'; return result; }
+      throw new Error('No se pudo leer como texto plano (archivo binario)');
+    }
+    try {
+      return await convertFileSpecialized(file, info);
+    } catch(err){
+      if (mode === 'fallback'){
+        const note = `⚠️ La conversión especializada falló (${err.message || err}); se muestra como texto plano.`;
+        const fb = await tryReadAsTextBlock(file, note);
+        if (fb){ info.method = 'fallback-texto'; return fb; }
+      }
+      throw err;
+    }
+  }
+
+  async function convertFileSpecialized(file, info){
+    info = info || {};
+    const name = file.name || 'archivo';
+    const ext = getExt(name);
+    const mime = file.type || '';
+    const title = `# ${name}\n\n`;
+
+    // Texto plano y Markdown
+    if (TEXT_EXTS.has(ext) || mime.startsWith('text/plain') || ext === '') {
+      const txt = await readAsText(file);
+      if (ext === 'md' || ext === 'markdown'){ info.method = 'markdown'; return txt; }
+      info.method = 'texto';
+      return title + txt;
+    }
+
+    // Código fuente
+    if (CODE_EXTS.has(ext)) {
+      const txt = await readAsText(file);
+      const lang = CODE_LANG[ext] || '';
+      info.method = `código (${lang || ext})`;
+      return title + '```' + lang + '\n' + txt + '\n```\n';
+    }
+
+    // JSON
+    if (ext === 'json' || mime === 'application/json'){
+      const txt = await readAsText(file);
+      let pretty = txt;
+      try { pretty = JSON.stringify(JSON.parse(txt), null, 2); } catch(_){}
+      info.method = 'json';
+      return title + '```json\n' + pretty + '\n```\n';
+    }
+
+    // CSV / TSV
+    if (ext === 'csv' || mime === 'text/csv'){
+      const txt = await readAsText(file);
+      info.method = 'csv';
+      return title + csvToMarkdown(txt, ',') + '\n';
+    }
+    if (ext === 'tsv' || mime === 'text/tab-separated-values'){
+      const txt = await readAsText(file);
+      info.method = 'tsv';
+      return title + csvToMarkdown(txt, '\t') + '\n';
+    }
+
+    // HTML
+    if (ext === 'html' || ext === 'htm' || mime === 'text/html'){
+      const txt = await readAsText(file);
+      if (!turndown) throw new Error('Librería de conversión HTML no disponible');
+      const md = turndown.turndown(txt);
+      info.method = 'html';
+      return title + md + '\n';
+    }
+
+    // DOCX → HTML → Markdown
+    if (ext === 'docx' || mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'){
+      if (!window.mammoth) throw new Error('Librería para .docx no disponible');
+      const buf = await readAsArrayBuffer(file);
+      const result = await window.mammoth.convertToHtml({arrayBuffer: buf});
+      if (!turndown) throw new Error('Librería de conversión HTML no disponible');
+      info.method = 'docx';
+      return turndown.turndown(result.value);
+    }
+
+    // PDF: extracción de texto + OCR de respaldo o forzado
+    if (ext === 'pdf' || mime === 'application/pdf'){
+      if (!window.pdfjsLib) throw new Error('Librería para .pdf no disponible');
+      const buf = await readAsArrayBuffer(file);
+      const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+      info.pages = pdf.numPages;
+      const forceOcr = optOcrPdf.checked;
+      const parts = [title];
+      let totalTextLen = 0;
+      const pageTexts = [];
+
+      // Primera pasada: extracción de texto nativa (no OCR), salvo OCR forzado
+      if (!forceOcr) {
+        setStatus(`Leyendo PDF (${pdf.numPages} páginas)…`, 'warn');
+        for (let i=1; i<=pdf.numPages; i++){
+          const page = await pdf.getPage(i);
+          const tc = await page.getTextContent();
+          const lines = new Map();
+          tc.items.forEach(it => {
+            const y = Math.round(it.transform[5]);
+            if (!lines.has(y)) lines.set(y, []);
+            lines.get(y).push(it.str);
+          });
+          const sortedY = [...lines.keys()].sort((a,b)=> b-a);
+          const pageText = sortedY
+            .map(y => lines.get(y).join(' ').replace(/\s+/g,' ').trim())
+            .filter(Boolean).join('\n');
+          pageTexts.push(pageText);
+          totalTextLen += pageText.length;
+          setProgress((i / pdf.numPages) * 100);
+        }
+        setProgress(-1);
+      }
+
+      // Heurística: si la extracción nativa devuelve <50 caracteres por página de media,
+      // es muy probable que sea un PDF escaneado → OCR automático.
+      const avgPerPage = pdf.numPages ? totalTextLen / pdf.numPages : 0;
+      const needsOcr = forceOcr || avgPerPage < 50;
+
+      if (needsOcr){
+        if (!window.Tesseract) {
+          info.method = 'pdf (sin texto)';
+          parts.push('> ⚠️ El PDF parece escaneado y el motor de OCR no está disponible.\n');
+          pageTexts.forEach((t,i)=> parts.push(`## Página ${i+1}\n\n${t || '_(vacía)_'}\n`));
+          return parts.join('\n');
+        }
+        const reason = forceOcr ? 'OCR forzado' : 'PDF sin texto, aplicando OCR';
+        const requested = Math.max(1, Math.min(8, parseInt(optWorkers.value,10) || 2));
+        if (pdf.numPages >= 3 && requested >= 2){
+          const texts = await ocrPdfParallel(pdf, reason);
+          texts.forEach((t,i)=> parts.push(`## Página ${i+1}\n\n${t || '_(sin texto reconocible)_'}\n`));
+        } else {
+          for (let i=1; i<=pdf.numPages; i++){
+            const page = await pdf.getPage(i);
+            const canvas = await renderPdfPageToCanvas(page, 2);
+            const text = await ocrFromCanvas(canvas, `${reason} — página ${i}/${pdf.numPages}`);
+            parts.push(`## Página ${i}\n\n${text || '_(sin texto reconocible)_'}\n`);
+          }
+        }
+        setProgress(-1);
+        info.method = forceOcr ? 'pdf-ocr (forzado)' : 'pdf-ocr';
+      } else {
+        pageTexts.forEach((t,i)=> parts.push(`## Página ${i+1}\n\n${t}\n`));
+        info.method = 'pdf-texto';
+      }
+      return parts.join('\n');
+    }
+
+    // XLSX → tabla(s) Markdown
+    if (ext === 'xlsx' || ext === 'xls' || mime.includes('spreadsheet')){
+      if (!window.XLSX) throw new Error('Librería para hojas de cálculo no disponible');
+      const buf = await readAsArrayBuffer(file);
+      const wb = XLSX.read(buf, {type:'array'});
+      info.sheets = wb.SheetNames.length;
+      const parts = [title];
+      wb.SheetNames.forEach(sn => {
+        const sheet = wb.Sheets[sn];
+        const csv = XLSX.utils.sheet_to_csv(sheet);
+        const md = csvToMarkdown(csv, ',');
+        parts.push(`## ${sn}\n\n${md || '_Hoja vacía_'}\n`);
+      });
+      info.method = 'xlsx';
+      return parts.join('\n');
+    }
+
+    // XML / SVG
+    if (ext === 'xml' || ext === 'svg' || mime.includes('xml')){
+      const txt = await readAsText(file);
+      info.method = 'xml';
+      return title + '```xml\n' + txt + '\n```\n';
+    }
+
+    // Imágenes: OCR opcional o incrustación
+    if (IMG_EXTS.has(ext) || mime.startsWith('image/')){
+      if (optOcrImg.checked && window.Tesseract){
+        const url = await readAsDataURL(file);
+        const img = await new Promise((res, rej)=>{
+          const im = new Image();
+          im.onload = ()=> res(im);
+          im.onerror = ()=> rej(new Error('No se pudo cargar la imagen'));
+          im.src = url;
+        });
+        const canvas = document.createElement('canvas');
+        const scale = img.width < 1000 ? 2 : 1;
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const text = await ocrFromCanvas(canvas, `OCR de imagen: ${name}`);
+        setProgress(-1);
+        info.method = 'imagen-ocr';
+        return title + (text || '_(sin texto reconocible)_') + '\n';
+      }
+      const url = await readAsDataURL(file);
+      info.method = 'imagen';
+      return title + `![${name}](${url})\n`;
+    }
+
+    // Cualquier otro tipo: intento como texto si parece legible
+    const fallback = await tryReadAsTextBlock(file);
+    if (fallback){ info.method = 'texto detectado'; return fallback; }
+
+    throw new Error(`Formato no soportado: .${ext || mime || 'desconocido'}`);
+  }
+
+  // ---------- Historial ----------
+  function loadHistory(){
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch(_){ return []; }
+  }
+  function saveHistory(){
+    safeStorageSet(HISTORY_KEY, JSON.stringify(history));
+  }
+  function addHistory(entry){
+    history.unshift(entry);
+    if (history.length > MAX_HISTORY) history = history.slice(0, MAX_HISTORY);
+    saveHistory();
+    renderHistory();
+  }
+  function renderHistory(){
+    const q = historyFilter.trim().toLowerCase();
+    const list = q
+      ? history.filter(h =>
+          (h.name || '').toLowerCase().includes(q) ||
+          (h.content || '').toLowerCase().includes(q))
+      : history;
+    if (!list.length){
+      historyEl.innerHTML = `<div class="empty">${q ? 'Sin coincidencias.' : 'Aún no has convertido nada.'}</div>`;
+      return;
+    }
+    historyEl.innerHTML = '';
+    list.forEach(h => {
+      const realIndex = history.indexOf(h);
+      const el = document.createElement('div');
+      el.className = 'item';
+      const date = new Date(h.date);
+      el.innerHTML = `
+        <div style="min-width:0">
+          <div class="name">${escapeHtml(h.name)}</div>
+          <div class="meta">${date.toLocaleString('es-ES')} · ${h.chars.toLocaleString('es-ES')} caracteres</div>
+        </div>
+        <button class="del" title="Eliminar" data-i="${realIndex}">✕</button>`;
+      el.addEventListener('click', e => {
+        if (e.target.closest('.del')) return;
+        editor.value = h.content;
+        editor.dispatchEvent(new Event('input'));
+        setStatus(`Cargado: ${h.name}`, 'ok');
+        renderPreviewIfVisible();
+      });
+      el.querySelector('.del').addEventListener('click', e => {
+        e.stopPropagation();
+        history.splice(realIndex, 1);
+        saveHistory();
+        renderHistory();
+      });
+      historyEl.appendChild(el);
+    });
+  }
+  historySearch.addEventListener('input', () => {
+    historyFilter = historySearch.value;
+    renderHistory();
+  });
+
+  // ---------- Cola de archivos ----------
+  function toMdName(name){
+    const base = String(name || 'archivo').replace(/\.[^.]+$/, '').trim() || 'archivo';
+    // Sanitiza para nombres de archivo en cualquier SO
+    return base.replace(/[\\/:*?"<>|]+/g, '_') + '.md';
+  }
+  function uniqueMdName(name, existing){
+    let candidate = toMdName(name);
+    if (!existing.has(candidate)){ existing.add(candidate); return candidate; }
+    const stem = candidate.replace(/\.md$/, '');
+    let n = 2;
+    while (existing.has(`${stem} (${n}).md`)) n++;
+    const out = `${stem} (${n}).md`;
+    existing.add(out);
+    return out;
+  }
+  function renderQueue(){
+    queueSection.style.display = queue.length ? '' : 'none';
+    queueCount.textContent = `${queue.length} / ${MAX_QUEUE}`;
+    renderQueueFooter();
+    queueList.innerHTML = '';
+    queue.forEach(item => {
+      const el = document.createElement('div');
+      el.className = `qi ${item.status}` + (item.id === selectedId ? ' selected' : '');
+      const icon = item.status === 'ok'   ? '✓'
+                 : item.status === 'err'  ? '!'
+                 : item.status === 'work' ? '…'
+                 :                          '·';
+      const sizeStr = item.size ? formatBytes(item.size) : '';
+      const badges = [];
+      if (item.method) badges.push(`<span class="badge method">${escapeHtml(item.method)}</span>`);
+      if (item.pages) badges.push(`<span class="badge">${item.pages} pág.</span>`);
+      if (item.sheets) badges.push(`<span class="badge">${item.sheets} hoja(s)</span>`);
+      let metaText;
+      if (item.status === 'err'){
+        metaText = `<div class="meta err">${sizeStr ? sizeStr + ' · ' : ''}${escapeHtml(item.error || 'Error')}</div>`;
+      } else if (item.status === 'ok'){
+        const chars = (item.content || '').length.toLocaleString('es-ES');
+        metaText = `<div class="meta">${sizeStr ? sizeStr + ' → ' : ''}${chars} car. ${badges.join('')}</div>`;
+      } else {
+        const state = item.status === 'work' ? 'Procesando…' : 'En cola';
+        metaText = `<div class="meta">${sizeStr ? sizeStr + ' · ' : ''}${state}</div>`;
+      }
+      const retryBtn = item.status === 'err' && item._file
+        ? `<button class="retry" title="Reintentar conversión">↻</button>`
+        : '';
+      el.setAttribute('draggable', 'true');
+      el.dataset.id = String(item.id);
+      el.innerHTML = `
+        <div class="handle" title="Arrastra para reordenar" aria-hidden="true">⠿</div>
+        <div class="ico" title="${item.status}">${icon}</div>
+        <div style="min-width:0">
+          <div class="name">${escapeHtml(item.baseName)}</div>
+          ${metaText}
+        </div>
+        <div class="row-actions">
+          ${retryBtn}
+          <button class="dl" title="Descargar este .md" ${item.status==='ok' ? '' : 'disabled'}>⬇</button>
+          <button class="del" title="Quitar de la cola">✕</button>
+        </div>`;
+      // Drag & drop para reordenar
+      el.addEventListener('dragstart', e => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-md-queue-id', String(item.id));
+        el.classList.add('dragging');
+      });
+      el.addEventListener('dragend', () => {
+        el.classList.remove('dragging');
+        queueList.querySelectorAll('.qi.drop-before, .qi.drop-after')
+          .forEach(n => n.classList.remove('drop-before','drop-after'));
+      });
+      el.addEventListener('dragover', e => {
+        const types = Array.from(e.dataTransfer.types || []);
+        if (!types.includes('application/x-md-queue-id')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const rect = el.getBoundingClientRect();
+        const before = (e.clientY - rect.top) < rect.height / 2;
+        el.classList.toggle('drop-before', before);
+        el.classList.toggle('drop-after', !before);
+      });
+      el.addEventListener('dragleave', () => {
+        el.classList.remove('drop-before','drop-after');
+      });
+      el.addEventListener('drop', e => {
+        const draggedRaw = e.dataTransfer.getData('application/x-md-queue-id');
+        if (!draggedRaw) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const draggedId = parseInt(draggedRaw, 10);
+        if (!draggedId || draggedId === item.id){
+          el.classList.remove('drop-before','drop-after');
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        const before = (e.clientY - rect.top) < rect.height / 2;
+        moveQueueItem(draggedId, item.id, before ? 'before' : 'after');
+      });
+      el.addEventListener('click', e => {
+        if (e.target.closest('.row-actions')) return;
+        selectItem(item.id);
+      });
+      el.querySelector('.dl').addEventListener('click', e => {
+        e.stopPropagation();
+        if (item.status === 'ok') downloadSingle(item);
+      });
+      el.querySelector('.del').addEventListener('click', e => {
+        e.stopPropagation();
+        removeItem(item.id);
+      });
+      const retryEl = el.querySelector('.retry');
+      if (retryEl){
+        retryEl.addEventListener('click', e => {
+          e.stopPropagation();
+          retryItem(item.id);
+        });
+      }
+      queueList.appendChild(el);
+    });
+  }
+  function selectItem(id){
+    const item = queue.find(q => q.id === id);
+    if (!item) return;
+    selectedId = id;
+    editor.value = item.content || '';
+    suppressEditorSync = true;
+    editor.dispatchEvent(new Event('input'));
+    suppressEditorSync = false;
+    setStatus(`Editando: ${item.baseName}`, item.status === 'ok' ? 'ok' : item.status === 'err' ? 'err' : 'warn');
+    renderQueue();
+    renderPreviewIfVisible();
+  }
+  function removeItem(id){
+    const idx = queue.findIndex(q => q.id === id);
+    if (idx < 0) return;
+    queue.splice(idx, 1);
+    if (selectedId === id){
+      selectedId = null;
+      editor.value = '';
+      editor.dispatchEvent(new Event('input'));
+    }
+    renderQueue();
+  }
+  function moveQueueItem(draggedId, targetId, position){
+    const fromIdx = queue.findIndex(q => q.id === draggedId);
+    const targetIdx = queue.findIndex(q => q.id === targetId);
+    if (fromIdx < 0 || targetIdx < 0 || fromIdx === targetIdx) return;
+    const [moved] = queue.splice(fromIdx, 1);
+    // Recalcular el índice de destino después de extraer el origen
+    let insertAt = queue.findIndex(q => q.id === targetId);
+    if (position === 'after') insertAt += 1;
+    queue.splice(insertAt, 0, moved);
+    renderQueue();
+  }
+  function downloadBlob(blob, filename){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(a.href), 1500);
+  }
+  function downloadSingle(item){
+    const blob = new Blob([item.content || ''], {type:'text/markdown;charset=utf-8'});
+    downloadBlob(blob, item.baseName);
+  }
+  async function downloadZip(){
+    const okItems = queue.filter(q => q.status === 'ok');
+    if (!okItems.length){ showToast('No hay conversiones completadas'); return; }
+    if (!window.JSZip){ showToast('Librería .zip no disponible — usando descarga individual'); return downloadAllSeparate(); }
+    const zip = new JSZip();
+    const used = new Set();
+    okItems.forEach(it => zip.file(uniqueMdName(it.baseName.replace(/\.md$/,''), used), it.content || ''));
+    setStatus('Generando .zip…', 'warn');
+    const blob = await zip.generateAsync({type:'blob', compression:'DEFLATE'});
+    const ts = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+    downloadBlob(blob, `markdown-${ts}.zip`);
+    setStatus(`Listo · ${okItems.length} archivo(s) en .zip`, 'ok');
+  }
+  async function downloadAllSeparate(){
+    const okItems = queue.filter(q => q.status === 'ok');
+    if (!okItems.length){ showToast('No hay conversiones completadas'); return; }
+    setStatus(`Descargando ${okItems.length} archivo(s)…`, 'warn');
+    for (let i=0; i<okItems.length; i++){
+      downloadSingle(okItems[i]);
+      // Pequeño desfase para que el navegador no agrupe/bloquee las descargas
+      await new Promise(r => setTimeout(r, 250));
+    }
+    setStatus(`Listo · ${okItems.length} descarga(s) lanzada(s)`, 'ok');
+  }
+  function buildMergedContent(){
+    // Incluye también los archivos con error como bloques con su aviso, igual que la versión previa.
+    return queue.map(it => (it.content || '').trimEnd()).join('\n\n---\n\n') + '\n';
+  }
+  function downloadMerged(){
+    if (!queue.length){ showToast('La cola está vacía'); return; }
+    const merged = buildMergedContent();
+    const ts = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+    const blob = new Blob([merged], {type:'text/markdown;charset=utf-8'});
+    downloadBlob(blob, `markdown-fusionado-${ts}.md`);
+    setStatus(`Descargado .md fusionado · ${queue.length} archivo(s)`, 'ok');
+  }
+  // Núcleo de reintento sin guard: lo usan tanto retryItem como retryAllErrors.
+  async function _doRetry(item){
+    if (!item || !item._file) return false;
+    item.status = 'work';
+    item.error = null;
+    renderQueue();
+    setStatus(`Reintentando: ${item.name}`, 'warn');
+    try {
+      const info = {};
+      const md = await convertFile(item._file, info);
+      item.content = md.trimEnd() + '\n';
+      item.method = info.method || null;
+      item.pages = info.pages || null;
+      item.sheets = info.sheets || null;
+      item.status = 'ok';
+      item.error = null;
+      delete item._file;
+      return true;
+    } catch(err){
+      item.error = err.message || String(err);
+      item.content = `# ${item.name}\n\n> ⚠️ No se pudo convertir: ${item.error}\n`;
+      item.status = 'err';
+      return false;
+    } finally {
+      renderQueue();
+      if (selectedId === item.id) selectItem(item.id);
+    }
+  }
+  async function retryItem(id){
+    if (isProcessing){ showToast('Hay otra tanda en curso'); return; }
+    const item = queue.find(q => q.id === id);
+    if (!item){ showToast('Archivo no encontrado'); return; }
+    if (!item._file){
+      showToast('No se conserva el archivo original; quítalo y vuelve a subirlo.');
+      return;
+    }
+    isProcessing = true;
+    setProgress(0);
+    try {
+      const ok = await _doRetry(item);
+      setStatus(ok ? `Listo: ${item.baseName}` : `Error: ${item.name}`, ok ? 'ok' : 'err');
+    } finally {
+      isProcessing = false;
+      setProgress(-1);
+      scheduleOcrPoolCleanup();
+    }
+  }
+
+  function sortQueue(mode){
+    const statusRank = { work:0, pend:1, err:2, ok:3 };
+    const cmp = {
+      original: (a,b) => a.addedAt - b.addedAt,
+      name:     (a,b) => a.baseName.localeCompare(b.baseName, 'es', {numeric:true, sensitivity:'base'}),
+      size:     (a,b) => (b.size||0) - (a.size||0),
+      status:   (a,b) => (statusRank[a.status]??9) - (statusRank[b.status]??9) || (a.addedAt - b.addedAt)
+    }[mode] || ((a,b) => a.addedAt - b.addedAt);
+    queue.sort(cmp);
+    renderQueue();
+  }
+  function renderQueueFooter(){
+    if (!queue.length){ queueFooter.style.display = 'none'; return; }
+    queueFooter.style.display = '';
+    const total = queue.length;
+    const ok = queue.filter(q => q.status === 'ok').length;
+    const fail = queue.filter(q => q.status === 'err').length;
+    const pending = total - ok - fail;
+    const allText = queue.map(q => q.content || '').join('\n');
+    const chars = allText.length.toLocaleString('es-ES');
+    const words = wordCount(allText).toLocaleString('es-ES');
+    const bytes = formatBytes(queue.reduce((s,q) => s + (q.size||0), 0));
+    queueFooter.textContent =
+      `Total: ${total} archivo(s) · ${ok} ok · ${fail} con error${pending ? ' · ' + pending + ' en cola' : ''}` +
+      ` · ${bytes} entrada · ${chars} caracteres · ${words} palabras`;
+    btnRetryErrors.disabled = fail === 0;
+  }
+  async function retryAllErrors(){
+    if (isProcessing){ showToast('Hay otra tanda en curso'); return; }
+    const errored = queue.filter(q => q.status === 'err' && q._file);
+    if (!errored.length){ showToast('No hay errores reintentables'); return; }
+    isProcessing = true;
+    setStatus(`Reintentando ${errored.length} archivo(s)…`, 'warn');
+    setProgress(0);
+    let ok = 0, fail = 0;
+    try {
+      for (let i=0; i<errored.length; i++){
+        const success = await _doRetry(errored[i]);
+        success ? ok++ : fail++;
+        setProgress(((i+1) / errored.length) * 100);
+      }
+      setStatus(`Reintento: ${ok} ok · ${fail} con error`, fail ? (ok ? 'warn' : 'err') : 'ok');
+    } finally {
+      isProcessing = false;
+      setProgress(-1);
+      scheduleOcrPoolCleanup();
+    }
+  }
+
+  let suppressEditorSync = false;
+  let isProcessing = false;
+
+  // ---------- Acciones de archivo ----------
+  const LARGE_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
+  async function handleFiles(files){
+    if (!files || !files.length) return;
+    if (isProcessing){
+      showToast('Hay otra tanda en curso, espera un momento');
+      return;
+    }
+    const incoming = Array.from(files);
+    const free = MAX_QUEUE - queue.length;
+    if (free <= 0){
+      showToast(`Cola llena (máximo ${MAX_QUEUE}). Quita archivos para añadir más.`);
+      return;
+    }
+    let toProcess = incoming;
+    if (incoming.length > free){
+      toProcess = incoming.slice(0, free);
+      showToast(`Solo caben ${free} más. Se ignoran ${incoming.length - free}.`);
+    }
+    const heavy = toProcess.filter(f => (f.size||0) > LARGE_FILE_BYTES);
+    if (heavy.length){
+      const ok = confirm(`${heavy.length} archivo(s) superan los 50 MB. La conversión puede tardar y consumir mucha memoria. ¿Continuar?`);
+      if (!ok) return;
+    }
+    isProcessing = true;
+    try {
+
+    // Reservamos nombres únicos para los .md de esta tanda y de los ya existentes
+    const used = new Set(queue.map(q => q.baseName));
+    const now = Date.now();
+    const newItems = toProcess.map(f => ({
+      id: queueSeq++,
+      name: f.name,
+      baseName: uniqueMdName(f.name, used),
+      content: '',
+      size: f.size || 0,
+      type: f.type || '',
+      addedAt: now + queueSeq, // único monotónico para ordenación estable
+      status: 'pend',
+      error: null,
+      method: null,
+      pages: null,
+      sheets: null,
+      _file: f
+    }));
+    queue.push(...newItems);
+    renderQueue();
+
+    setStatus(`Convirtiendo ${newItems.length} archivo(s)…`, 'warn');
+    setProgress(0);
+    let ok = 0, fail = 0;
+
+    for (let idx = 0; idx < newItems.length; idx++){
+      const item = newItems[idx];
+      item.status = 'work';
+      renderQueue();
+      try {
+        const info = {};
+        const md = await convertFile(item._file, info);
+        item.content = md.trimEnd() + '\n';
+        item.method = info.method || null;
+        item.pages = info.pages || null;
+        item.sheets = info.sheets || null;
+        item.status = 'ok';
+        item.error = null;
+        delete item._file;
+        ok++;
+      } catch(err){
+        item.error = err.message || String(err);
+        item.content = `# ${item.name}\n\n> ⚠️ No se pudo convertir: ${item.error}\n`;
+        item.status = 'err';
+        fail++;
+      }
+      renderQueue();
+      setProgress(((idx+1) / newItems.length) * 100);
+    }
+    setProgress(-1);
+    // El pool de OCR queda vivo durante un rato por si vienen más archivos.
+    scheduleOcrPoolCleanup();
+
+    // Selecciona el primer recién convertido (preferentemente uno OK)
+    const firstOk = newItems.find(i => i.status === 'ok') || newItems[0];
+    if (firstOk) selectItem(firstOk.id);
+
+    // Historial: una entrada por tanda
+    const label = newItems.length === 1 ? newItems[0].name : `${newItems.length} archivos`;
+    const allText = newItems.map(i => i.content).join('\n\n---\n\n');
+    const hContent = allText.length > MAX_HISTORY_CHARS
+      ? allText.slice(0, MAX_HISTORY_CHARS) + '\n\n> _(contenido truncado en historial)_'
+      : allText;
+    addHistory({ name: label, date: Date.now(), chars: allText.length, content: hContent });
+
+    if (fail === 0) setStatus(`Listo · ${ok} convertido(s)`, 'ok');
+    else if (ok === 0) setStatus(`Error · 0/${newItems.length} convertido(s)`, 'err');
+    else setStatus(`${ok} ok · ${fail} con error`, 'warn');
+    renderPreviewIfVisible();
+    } finally {
+      isProcessing = false;
+    }
+  }
+
+  // ---------- Eventos de UI ----------
+  drop.addEventListener('click', e => {
+    if (e.target.tagName === 'INPUT') return;
+    fileInput.click();
+  });
+  fileInput.addEventListener('change', e => {
+    handleFiles(e.target.files);
+    e.target.value = ''; // permite reseleccionar el mismo archivo
+  });
+  ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.add('dragging');
+  }));
+  ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.remove('dragging');
+  }));
+  drop.addEventListener('drop', e => {
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length) handleFiles(files);
+  });
+
+  window.addEventListener('paste', async e => {
+    if (document.activeElement === editor) return;
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items || !items.length) return;
+    const files = [];
+    let html = '', text = '';
+    for (const it of items){
+      if (it.kind === 'file'){
+        const f = it.getAsFile();
+        if (f) files.push(f);
+      } else if (it.kind === 'string'){
+        if (it.type === 'text/html') html = await new Promise(r => it.getAsString(r));
+        else if (it.type === 'text/plain') text = await new Promise(r => it.getAsString(r));
+      }
+    }
+    if (files.length){ e.preventDefault(); handleFiles(files); return; }
+    if (html && turndown){
+      e.preventDefault();
+      const md = turndown.turndown(html);
+      editor.value = (editor.value ? editor.value.replace(/\s+$/,'') + '\n\n' : '') + md;
+      editor.dispatchEvent(new Event('input'));
+      setStatus('Contenido HTML convertido', 'ok');
+    } else if (text){
+      e.preventDefault();
+      editor.value = (editor.value ? editor.value.replace(/\s+$/,'') + '\n\n' : '') + text;
+      editor.dispatchEvent(new Event('input'));
+      setStatus('Texto pegado', 'ok');
+    }
+  });
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const which = tab.dataset.tab;
+      $('#tab-edit').style.display = which === 'edit' ? '' : 'none';
+      $('#tab-preview').style.display = which === 'preview' ? '' : 'none';
+      if (which === 'preview') renderPreview();
+    });
+  });
+
+  function renderPreviewIfVisible(){
+    if (previewEl.style.display !== 'none') renderPreview();
+  }
+
+  // ---------- Renderizado de vista previa ----------
+  function renderPreview(){
+    previewEl.innerHTML = mdToHtml(editor.value || '');
+    if (window.hljs){
+      previewEl.querySelectorAll('pre code').forEach(block => {
+        try { hljs.highlightElement(block); } catch(_){}
+      });
+    }
+  }
+  function mdToHtml(src){
+    const lines = src.replace(/\r\n/g,'\n').split('\n');
+    let html = '', i = 0;
+    const inline = s => {
+      s = escapeHtml(s);
+      s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+        (_,alt,url,title)=> `<img src="${url}" alt="${alt}"${title?` title="${title}"`:''}>`);
+      s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+        (_,t,u,ti)=> `<a href="${u}" target="_blank" rel="noopener"${ti?` title="${ti}"`:''}>${t}</a>`);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/(^|[\s_])\*([^*]+)\*(?=[\s.,!?:;)]|$)/g, '$1<em>$2</em>');
+      return s;
+    };
+    while (i < lines.length){
+      let line = lines[i];
+
+      const fence = /^```\s*([\w-]*)\s*$/.exec(line);
+      if (fence){
+        const lang = fence[1] || '';
+        const buf = [];
+        i++;
+        while (i < lines.length && !/^```\s*$/.test(lines[i])){ buf.push(lines[i]); i++; }
+        i++;
+        const cls = lang ? ` class="language-${lang}"` : '';
+        html += `<pre><code${cls}>${escapeHtml(buf.join('\n'))}</code></pre>\n`;
+        continue;
+      }
+
+      const h = /^(#{1,6})\s+(.*)$/.exec(line);
+      if (h){
+        const lvl = h[1].length;
+        html += `<h${lvl}>${inline(h[2])}</h${lvl}>\n`;
+        i++; continue;
+      }
+
+      if (/^\s*---\s*$/.test(line)) { html += '<hr>\n'; i++; continue; }
+
+      if (/^\s*>\s?/.test(line)){
+        const buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])){
+          buf.push(lines[i].replace(/^\s*>\s?/, ''));
+          i++;
+        }
+        html += `<blockquote>${mdToHtml(buf.join('\n'))}</blockquote>\n`;
+        continue;
+      }
+
+      if (/^\|.*\|\s*$/.test(line) && i+1 < lines.length && /^\|\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|\s*$/.test(lines[i+1])){
+        const header = line.trim().slice(1,-1).split('|').map(s=>s.trim());
+        i += 2;
+        const rows = [];
+        while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])){
+          rows.push(lines[i].trim().slice(1,-1).split('|').map(s=>s.trim()));
+          i++;
+        }
+        html += '<table><thead><tr>' +
+          header.map(c=>`<th>${inline(c)}</th>`).join('') +
+          '</tr></thead><tbody>' +
+          rows.map(r => '<tr>' + r.map(c=>`<td>${inline(c)}</td>`).join('') + '</tr>').join('') +
+          '</tbody></table>\n';
+        continue;
+      }
+
+      if (/^\s*\d+\.\s+/.test(line)){
+        const buf = [];
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])){
+          buf.push(lines[i].replace(/^\s*\d+\.\s+/, '')); i++;
+        }
+        html += '<ol>' + buf.map(b=>`<li>${inline(b)}</li>`).join('') + '</ol>\n';
+        continue;
+      }
+
+      if (/^\s*[-*+]\s+/.test(line)){
+        const buf = [];
+        while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])){
+          buf.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++;
+        }
+        html += '<ul>' + buf.map(b=>`<li>${inline(b)}</li>`).join('') + '</ul>\n';
+        continue;
+      }
+
+      if (line.trim() === ''){ i++; continue; }
+
+      const para = [line];
+      i++;
+      while (i < lines.length && lines[i].trim() !== ''
+          && !/^```/.test(lines[i])
+          && !/^#{1,6}\s/.test(lines[i])
+          && !/^\s*>\s?/.test(lines[i])
+          && !/^\s*[-*+]\s+/.test(lines[i])
+          && !/^\s*\d+\.\s+/.test(lines[i])
+          && !/^\|.*\|\s*$/.test(lines[i])
+          && !/^\s*---\s*$/.test(lines[i])){
+        para.push(lines[i]); i++;
+      }
+      html += `<p>${inline(para.join(' '))}</p>\n`;
+    }
+    return html;
+  }
+
+  // ---------- Botones ----------
+  $('#btn-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(editor.value || ''); showToast('Copiado al portapapeles'); }
+    catch(_){ editor.select(); document.execCommand('copy'); showToast('Copiado'); }
+  });
+  $('#btn-download').addEventListener('click', () => {
+    const selected = selectedId != null ? queue.find(q => q.id === selectedId) : null;
+    const blob = new Blob([editor.value || ''], {type:'text/markdown;charset=utf-8'});
+    let filename;
+    if (selected){
+      filename = selected.baseName;
+    } else {
+      const ts = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+      filename = `conversion-${ts}.md`;
+    }
+    downloadBlob(blob, filename);
+    showToast(`Descargado ${filename}`);
+  });
+  $('#btn-clear').addEventListener('click', () => {
+    if (!editor.value || confirm('¿Vaciar el editor?')){
+      editor.value = '';
+      selectedId = null;
+      renderQueue();
+      editor.dispatchEvent(new Event('input'));
+      setStatus('Editor vaciado', 'ok');
+    }
+  });
+  $('#btn-history-clear').addEventListener('click', () => {
+    if (!history.length) return;
+    if (confirm('¿Borrar todo el historial?')){
+      history = []; saveHistory(); renderHistory(); showToast('Historial borrado');
+    }
+  });
+
+  // Botones de la cola
+  $('#btn-download-zip').addEventListener('click', () => downloadZip());
+  $('#btn-download-merged').addEventListener('click', () => downloadMerged());
+  $('#btn-download-all-md').addEventListener('click', () => downloadAllSeparate());
+  btnRetryErrors.addEventListener('click', () => retryAllErrors());
+  $('#btn-free-ocr').addEventListener('click', () => freeOcrPool().then(async () => {
+    if (ocrWorker){ try { await ocrWorker.terminate(); } catch(_){} ocrWorker = null; ocrWorkerLang = ''; updateOcrMemBtn(); }
+    setStatus('Memoria OCR liberada', 'ok');
+  }));
+  optSort.addEventListener('change', () => sortQueue(optSort.value));
+  $('#btn-clear-queue').addEventListener('click', () => {
+    if (!queue.length) return;
+    if (confirm(`¿Vaciar la cola? Se eliminarán ${queue.length} archivo(s) sin descargar.`)){
+      queue.length = 0;
+      selectedId = null;
+      editor.value = '';
+      renderQueue();
+      editor.dispatchEvent(new Event('input'));
+      setStatus('Cola vaciada', 'ok');
+    }
+  });
+
+  editor.addEventListener('input', () => {
+    updateCounter();
+    safeStorageSet(DRAFT_KEY, editor.value || '');
+    renderPreviewIfVisible();
+    // Sincroniza los cambios manuales con el ítem seleccionado de la cola
+    if (!suppressEditorSync && selectedId != null){
+      const item = queue.find(q => q.id === selectedId);
+      if (item){ item.content = editor.value || ''; }
+    }
+  });
+
+  window.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 's'){ e.preventDefault(); $('#btn-download').click(); }
+    if (mod && e.key.toLowerCase() === 'k'){ e.preventDefault(); $('#btn-copy').click(); }
+  });
+
+  // Limpieza al cerrar la pestaña: termina todos los workers y cancela timers.
+  window.addEventListener('beforeunload', () => {
+    cancelOcrPoolCleanup();
+    if (ocrWorker){ try { ocrWorker.terminate(); } catch(_){} }
+    if (ocrPool){ ocrPool.workers.forEach(w => { try { w.terminate(); } catch(_){} }); }
+  });
+  // Si el usuario oculta la pestaña, no liberamos workers (perdería el modelo);
+  // dejamos que el timer de inactividad decida.
+
+  // Inicialización
+  try {
+    const draft = localStorage.getItem(DRAFT_KEY);
+    if (draft) editor.value = draft;
+  } catch(_){}
+  updateCounter();
+  renderHistory();
+  updateOcrMemBtn();
+  setStatus('Listo', 'ok');
+})();
+</script>
+</body>
+</html>
